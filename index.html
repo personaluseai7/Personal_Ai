@@ -1,160 +1,541 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gemini Zero - Universal AI</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
-    
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
-        body { font-family: 'Inter', sans-serif; background-color: #131314; color: #e3e3e3; }
-        .glass { background: rgba(30, 31, 32, 0.7); backdrop-filter: blur(12px); }
-        .user-msg { background: #2b2c2f; border-radius: 1.5rem 1.5rem 0.2rem 1.5rem; }
-        .ai-msg { background: transparent; }
-        .prose pre { background: #1e1f20 !important; padding: 1rem; border-radius: 0.75rem; overflow-x: auto; border: 1px solid #333; }
-        .prose code { color: #8ab4f8; font-size: 0.9rem; }
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-thumb { background: #3c4043; border-radius: 10px; }
-    </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Universal AI Chat Interface — Zero Build</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --panel:#ffffff; --muted:#6b7280; --accent:#4f46e5; --danger:#ef4444;
+    --glass: rgba(255,255,255,0.6);
+  }
+  [data-theme="dark"]{
+    --bg:#0b1020; --panel:#0f1724; --muted:#9ca3af; --accent:#7c3aed; --danger:#f87171; --glass: rgba(255,255,255,0.03);
+  }
+  html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;}
+  body{background:linear-gradient(180deg,var(--bg),#fff);display:flex;align-items:stretch;gap:16px;padding:16px;}
+  .app{display:grid;grid-template-columns:280px 1fr 320px;gap:16px;width:100%;max-width:1400px;margin:0 auto;}
+  .panel{background:var(--panel);border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.08);padding:12px;display:flex;flex-direction:column;min-height:80vh;}
+  .conversations{overflow:auto;}
+  .conv-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;cursor:pointer;}
+  .conv-item:hover{background:var(--glass);}
+  .conv-item.active{background:linear-gradient(90deg,rgba(79,70,229,0.12),transparent);}
+  .conv-title{font-weight:600;}
+  .meta{font-size:12px;color:var(--muted);}
+  .header{display:flex;align-items:center;justify-content:space-between;padding:8px 4px;}
+  .search{display:flex;gap:8px;padding:8px;background:var(--glass);border-radius:8px;}
+  .search input{border:0;background:transparent;outline:none;color:inherit;}
+  .main{display:flex;flex-direction:column;gap:12px;height:100%;}
+  .messages{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px;}
+  .msg{max-width:78%;padding:12px;border-radius:12px;line-height:1.4;}
+  .msg.user{align-self:flex-end;background:linear-gradient(90deg,var(--accent),#6d28d9);color:white;border-bottom-right-radius:4px;}
+  .msg.assistant{align-self:flex-start;background:var(--glass);color:inherit;border-bottom-left-radius:4px;}
+  .composer{display:flex;gap:8px;padding:8px;border-top:1px solid rgba(0,0,0,0.04);align-items:flex-end;}
+  .composer textarea{flex:1;min-height:48px;max-height:160px;padding:10px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);resize:none;background:transparent;color:inherit;}
+  .btn{background:var(--accent);color:white;padding:10px 14px;border-radius:8px;border:0;cursor:pointer;font-weight:600;}
+  .btn.secondary{background:transparent;color:var(--accent);border:1px solid rgba(79,70,229,0.12);}
+  .controls{display:flex;gap:8px;align-items:center;}
+  .right .section{margin-bottom:12px;}
+  .small{font-size:13px;color:var(--muted);}
+  .attachment-preview{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;}
+  .attachment-preview img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid rgba(0,0,0,0.06);}
+  .toolbar{display:flex;gap:8px;align-items:center;}
+  .model-select, .temp-range, .system-prompt{width:100%;}
+  .system-prompt textarea{width:100%;min-height:64px;border-radius:8px;padding:8px;border:1px solid rgba(0,0,0,0.06);background:transparent;color:inherit;}
+  .conversation-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+  .kbd{background:rgba(0,0,0,0.06);padding:2px 6px;border-radius:6px;font-size:12px;}
+  .topbar{display:flex;gap:8px;align-items:center;}
+  .empty{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-weight:600;}
+  /* responsive */
+  @media (max-width:1000px){.app{grid-template-columns:1fr;}.panel.right{display:none;}.panel.left{order:1}.panel.center{order:2}}
+</style>
 </head>
-<body class="h-screen flex flex-col overflow-hidden">
+<body data-theme="light">
+<div class="app" role="application" aria-label="Universal AI Chat Interface">
+  <!-- Left: Conversations -->
+  <aside class="panel left" aria-label="Conversations panel">
+    <div class="header">
+      <div><strong>Conversations</strong></div>
+      <div class="topbar">
+        <button class="btn secondary" id="newConvBtn" title="New conversation">New</button>
+        <button class="btn" id="toggleTheme" title="Toggle theme">Dark</button>
+      </div>
+    </div>
+    <div class="search" style="margin-top:8px;">
+      <input id="convSearch" placeholder="Search conversations" aria-label="Search conversations" />
+    </div>
+    <div class="conversations" id="conversationsList" tabindex="0" aria-live="polite" style="margin-top:8px;"></div>
+    <div style="margin-top:auto;padding-top:8px;">
+      <div class="small">Shortcuts: <span class="kbd">Ctrl+K</span> focus; <span class="kbd">Ctrl+Enter</span> send</div>
+    </div>
+  </aside>
 
-    <header class="p-4 flex justify-between items-center border-b border-white/5 glass z-10">
-        <div class="flex items-center gap-2">
-            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500 blur-[2px] animate-pulse"></div>
-            <h1 class="font-medium text-lg tracking-tight">Gemini <span class="text-blue-400">Zero</span></h1>
+  <!-- Center: Chat -->
+  <main class="panel center" aria-label="Chat panel">
+    <div class="header">
+      <div>
+        <div id="convTitle" class="conv-title">New conversation</div>
+        <div id="convMeta" class="meta">No messages yet</div>
+      </div>
+      <div class="toolbar">
+        <button class="btn secondary" id="exportConv">Export</button>
+        <button class="btn secondary" id="clearConv">Clear</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+      <div class="composer" role="region" aria-label="Message composer">
+        <input type="file" id="fileInput" style="display:none" aria-hidden="true" />
+        <button class="btn secondary" id="attachBtn" title="Attach file">Attach</button>
+        <textarea id="composer" placeholder="Ask anything — press Ctrl+Enter to send" aria-label="Message input"></textarea>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn" id="sendBtn" aria-label="Send message">Send</button>
         </div>
-        <button id="newChat" class="p-2 hover:bg-white/5 rounded-full transition-colors">
-            <i data-lucide="plus-circle"></i>
-        </button>
-    </header>
+      </div>
+      <div id="attachmentPreview" class="attachment-preview" aria-hidden="true"></div>
+    </div>
+  </main>
 
-    <main id="chatContainer" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 max-w-4xl mx-auto w-full">
-        <div id="welcome" class="h-full flex flex-col items-center justify-center text-center space-y-4">
-            <h2 class="text-4xl font-light text-white/90">Hello, I'm Zero.</h2>
-            <p class="text-white/50 text-lg">How can I assist your workflow today?</p>
+  <!-- Right: Settings -->
+  <aside class="panel right" aria-label="Settings panel">
+    <div class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>Model & Settings</strong>
+        <button class="btn secondary" id="resetSettings">Reset</button>
+      </div>
+      <div style="margin-top:8px;">
+        <label class="small">Model</label>
+        <select id="modelSelect" class="model-select" aria-label="Model selection">
+          <option value="mock-gemini">Mock Gemini</option>
+          <option value="mock-openai">Mock OpenAI</option>
+        </select>
+      </div>
+      <div style="margin-top:8px;">
+        <label class="small">Temperature <span id="tempVal">0.7</span></label>
+        <input id="tempRange" class="temp-range" type="range" min="0" max="1" step="0.05" value="0.7" />
+      </div>
+      <div style="margin-top:8px;">
+        <label class="small">System prompt</label>
+        <div class="system-prompt">
+          <textarea id="systemPrompt" placeholder="You are a helpful assistant."></textarea>
         </div>
-    </main>
+      </div>
+      <div class="conversation-actions">
+        <button class="btn secondary" id="renameConv">Rename</button>
+        <button class="btn secondary" id="duplicateConv">Duplicate</button>
+        <button class="btn secondary" id="deleteConv">Delete</button>
+      </div>
+    </div>
 
-    <footer class="p-4 md:p-8">
-        <div class="max-w-4xl mx-auto relative">
-            <form id="chatForm" class="relative group">
-                <textarea 
-                    id="userInput"
-                    rows="1"
-                    placeholder="Message Gemini Zero..."
-                    class="w-full p-4 pr-16 rounded-2xl bg-[#1e1f20] border border-transparent focus:border-white/10 outline-none resize-none transition-all text-white placeholder-white/30"
-                ></textarea>
-                <button 
-                    type="submit" 
-                    class="absolute right-3 bottom-3 p-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-all disabled:opacity-30 disabled:grayscale"
-                    id="sendBtn"
-                    disabled
-                >
-                    <i data-lucide="arrow-up" class="w-5 h-5"></i>
-                </button>
-            </form>
-            <p class="text-[10px] text-center mt-3 text-white/20 uppercase tracking-widest">
-                AI can make mistakes. Verify important info.
-            </p>
-        </div>
-    </footer>
+    <div class="section">
+      <strong>Conversation Tools</strong>
+      <div style="margin-top:8px;">
+        <button class="btn secondary" id="exportAll">Export All</button>
+        <button class="btn secondary" id="importAll">Import</button>
+      </div>
+    </div>
 
-    <script>
-        // --- UX ARCHITECTURE ---
-        const chatContainer = document.getElementById('chatContainer');
-        const chatForm = document.getElementById('chatForm');
-        const userInput = document.getElementById('userInput');
-        const sendBtn = document.getElementById('sendBtn');
-        const welcome = document.getElementById('welcome');
+    <div class="section">
+      <strong>About</strong>
+      <div class="small" style="margin-top:8px;">
+        This is a zero-build demo UI. Replace the mock API with your provider in the code.
+      </div>
+    </div>
+  </aside>
+</div>
 
-        // State Manager (Senior Dev approach: Reactivity via Proxy)
-        const state = new Proxy({ messages: [] }, {
-            set(target, prop, value) {
-                target[prop] = value;
-                render();
-                return true;
-            }
-        });
+<script>
+/* =========================
+   Data model & persistence
+   ========================= */
+const STORAGE_KEY = 'uai_chat_v1';
+const DEFAULT_SYSTEM_PROMPT = 'You are a helpful, concise assistant.';
+let state = {
+  conversations: [],
+  activeId: null,
+  settings: {
+    model: 'mock-gemini',
+    temperature: 0.7,
+    systemPrompt: DEFAULT_SYSTEM_PROMPT,
+    theme: 'light'
+  }
+};
 
-        // Initialize Lucide Icons
-        lucide.createIcons();
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw) state = JSON.parse(raw);
+  }catch(e){ console.warn('loadState failed', e); }
+  if(!state.conversations) state.conversations = [];
+  if(!state.settings) state.settings = {model:'mock-gemini',temperature:0.7,systemPrompt:DEFAULT_SYSTEM_PROMPT,theme:'light'};
+}
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 
-        // Auto-resize Textarea
-        userInput.addEventListener('input', () => {
-            userInput.style.height = 'auto';
-            userInput.style.height = userInput.scrollHeight + 'px';
-            sendBtn.disabled = !userInput.value.trim();
-        });
+/* =========================
+   Utilities
+   ========================= */
+function uid(prefix='id'){ return prefix + '_' + Math.random().toString(36).slice(2,9); }
+function nowISO(){ return new Date().toISOString(); }
+function formatMeta(conv){
+  const count = conv.messages.length;
+  const last = conv.messages[count-1];
+  return count ? `${count} messages • ${new Date(last.createdAt).toLocaleString()}` : 'No messages yet';
+}
 
-        // Message Template
-        const createMessageEl = (role, text, isStreaming = false) => {
-            const div = document.createElement('div');
-            div.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'} animate-in fade-in slide-in-from-bottom-2 duration-300`;
-            
-            const htmlContent = marked.parse(text);
-            
-            div.innerHTML = `
-                <div class="max-w-[85%] md:max-w-[75%] p-4 ${role === 'user' ? 'user-msg' : 'ai-msg prose prose-invert'}">
-                    ${role === 'ai' ? `<div class="text-xs text-blue-400 font-bold mb-2 uppercase tracking-tighter">Gemini Zero</div>` : ''}
-                    <div class="message-body">${htmlContent}</div>
-                    ${isStreaming ? '<span class="inline-block w-2 h-4 bg-blue-400 animate-pulse ml-1"></span>' : ''}
-                </div>
-            `;
-            return div;
-        };
+/* =========================
+   Conversation management
+   ========================= */
+function createConversation(title='New conversation'){
+  const conv = { id: uid('conv'), title, createdAt: nowISO(), messages: [] };
+  state.conversations.unshift(conv);
+  state.activeId = conv.id;
+  saveState();
+  renderAll();
+  return conv;
+}
+function getActiveConv(){ return state.conversations.find(c=>c.id===state.activeId) || null; }
+function setActiveConv(id){
+  state.activeId = id;
+  saveState();
+  renderAll();
+}
 
-        // Simulated AI Response (Hook your API here)
-        async function getAIResponse(prompt) {
-            // Mocking a streaming effect
-            const responses = [
-                "That's an interesting technical challenge.",
-                "\n\nTo build a **Universal Interface**, you need to focus on:",
-                "\n1. Responsive Layout\n2. Real-time feedback\n3. Markdown support.",
-                "\n\n```javascript\nconsole.log('Build tools are optional!');\n```"
-            ];
-            
-            let fullText = "";
-            const aiMsgDiv = createMessageEl('ai', "", true);
-            chatContainer.appendChild(aiMsgDiv);
-            const body = aiMsgDiv.querySelector('.message-body');
+/* =========================
+   Rendering
+   ========================= */
+const el = {
+  convList: document.getElementById('conversationsList'),
+  convTitle: document.getElementById('convTitle'),
+  convMeta: document.getElementById('convMeta'),
+  messages: document.getElementById('messages'),
+  composer: document.getElementById('composer'),
+  sendBtn: document.getElementById('sendBtn'),
+  attachBtn: document.getElementById('attachBtn'),
+  fileInput: document.getElementById('fileInput'),
+  attachmentPreview: document.getElementById('attachmentPreview'),
+  modelSelect: document.getElementById('modelSelect'),
+  tempRange: document.getElementById('tempRange'),
+  tempVal: document.getElementById('tempVal'),
+  systemPrompt: document.getElementById('systemPrompt'),
+  newConvBtn: document.getElementById('newConvBtn'),
+  toggleTheme: document.getElementById('toggleTheme'),
+  exportConv: document.getElementById('exportConv'),
+  clearConv: document.getElementById('clearConv'),
+  renameConv: document.getElementById('renameConv'),
+  duplicateConv: document.getElementById('duplicateConv'),
+  deleteConv: document.getElementById('deleteConv'),
+  exportAll: document.getElementById('exportAll'),
+  importAll: document.getElementById('importAll'),
+  resetSettings: document.getElementById('resetSettings'),
+  convSearch: document.getElementById('convSearch')
+};
 
-            for (const chunk of responses) {
-                await new Promise(r => setTimeout(r, 600)); // Simulate latency
-                fullText += chunk;
-                body.innerHTML = marked.parse(fullText);
-                chatContainer.scrollTop = chatContainer.scrollHeight;
-            }
-            
-            // Remove cursor after finish
-            aiMsgDiv.querySelector('.animate-pulse')?.remove();
-        }
+function renderConversations(filter=''){
+  el.convList.innerHTML = '';
+  const list = state.conversations.filter(c => c.title.toLowerCase().includes(filter.toLowerCase()));
+  if(list.length===0){
+    el.convList.innerHTML = '<div class="empty">No conversations</div>';
+    return;
+  }
+  list.forEach(conv=>{
+    const div = document.createElement('div');
+    div.className = 'conv-item' + (conv.id===state.activeId ? ' active' : '');
+    div.tabIndex = 0;
+    div.setAttribute('role','button');
+    div.innerHTML = `<div style="flex:1"><div class="conv-title">${escapeHtml(conv.title)}</div><div class="meta">${escapeHtml(formatMeta(conv))}</div></div>`;
+    div.onclick = ()=> setActiveConv(conv.id);
+    div.onkeydown = (e)=>{ if(e.key==='Enter') setActiveConv(conv.id); };
+    el.convList.appendChild(div);
+  });
+}
 
-        // Handle Submission
-        chatForm.onsubmit = async (e) => {
-            e.preventDefault();
-            const text = userInput.value.trim();
-            if (!text) return;
+function renderMessages(){
+  const conv = getActiveConv();
+  el.messages.innerHTML = '';
+  if(!conv){
+    el.convTitle.textContent = 'No conversation selected';
+    el.convMeta.textContent = '';
+    return;
+  }
+  el.convTitle.textContent = conv.title;
+  el.convMeta.textContent = formatMeta(conv);
+  conv.messages.forEach(msg=>{
+    const m = document.createElement('div');
+    m.className = 'msg ' + (msg.role==='user' ? 'user' : 'assistant');
+    m.setAttribute('data-id', msg.id);
+    m.innerHTML = `<div style="font-size:13px;margin-bottom:6px;color:var(--muted);font-weight:600">${msg.role==='user' ? 'You' : 'Assistant'}</div>
+                   <div class="content">${escapeHtml(msg.content)}</div>
+                   ${msg.attachments && msg.attachments.length ? '<div style="margin-top:8px;">' + msg.attachments.map(a=>`<img src="${a.data}" alt="${escapeHtml(a.name)}" style="width:120px;height:80px;object-fit:cover;border-radius:8px;margin-right:8px;">`).join('') + '</div>' : '' }
+                   <div style="font-size:11px;color:var(--muted);margin-top:8px">${new Date(msg.createdAt).toLocaleString()}</div>`;
+    el.messages.appendChild(m);
+  });
+  // scroll to bottom
+  requestAnimationFrame(()=> el.messages.scrollTop = el.messages.scrollHeight);
+}
 
-            if (welcome) welcome.remove();
+function renderSettings(){
+  el.modelSelect.value = state.settings.model;
+  el.tempRange.value = state.settings.temperature;
+  el.tempVal.textContent = state.settings.temperature;
+  el.systemPrompt.value = state.settings.systemPrompt;
+  document.body.setAttribute('data-theme', state.settings.theme || 'light');
+  el.toggleTheme.textContent = state.settings.theme === 'dark' ? 'Light' : 'Dark';
+}
 
-            // Add User Message
-            chatContainer.appendChild(createMessageEl('user', text));
-            userInput.value = '';
-            userInput.style.height = 'auto';
-            sendBtn.disabled = true;
-            chatContainer.scrollTop = chatContainer.scrollHeight;
+function renderAll(){
+  renderConversations(el.convSearch.value || '');
+  renderMessages();
+  renderSettings();
+}
 
-            // Get AI response
-            await getAIResponse(text);
-        };
+/* =========================
+   Composer & attachments
+   ========================= */
+let currentAttachments = [];
 
-        // New Chat
-        document.getElementById('newChat').onclick = () => location.reload();
+el.attachBtn.addEventListener('click', ()=> el.fileInput.click());
+el.fileInput.addEventListener('change', handleFiles);
 
-    </script>
+function handleFiles(e){
+  const files = Array.from(e.target.files || []);
+  files.forEach(file=>{
+    const reader = new FileReader();
+    reader.onload = (ev)=>{
+      currentAttachments.push({ name: file.name, type: file.type, data: ev.target.result });
+      renderAttachmentPreview();
+    };
+    reader.readAsDataURL(file);
+  });
+  e.target.value = '';
+}
+
+function renderAttachmentPreview(){
+  el.attachmentPreview.innerHTML = '';
+  if(currentAttachments.length===0){ el.attachmentPreview.style.display='none'; el.attachmentPreview.setAttribute('aria-hidden','true'); return; }
+  el.attachmentPreview.style.display='flex'; el.attachmentPreview.setAttribute('aria-hidden','false');
+  currentAttachments.forEach((a, idx)=>{
+    const img = document.createElement('img');
+    img.src = a.data;
+    img.alt = a.name;
+    img.title = a.name;
+    img.onclick = ()=> { currentAttachments.splice(idx,1); renderAttachmentPreview(); };
+    el.attachmentPreview.appendChild(img);
+  });
+}
+
+/* =========================
+   Sending & streaming
+   ========================= */
+el.sendBtn.addEventListener('click', sendMessage);
+el.composer.addEventListener('keydown', (e)=>{
+  if((e.ctrlKey || e.metaKey) && e.key === 'Enter'){ e.preventDefault(); sendMessage(); }
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); el.composer.focus(); }
+});
+
+function sendMessage(){
+  const text = el.composer.value.trim();
+  if(!text && currentAttachments.length===0) return;
+  const conv = getActiveConv() || createConversation();
+  const userMsg = { id: uid('m'), role:'user', content:text, attachments: currentAttachments.slice(), createdAt: nowISO() };
+  conv.messages.push(userMsg);
+  // clear composer
+  el.composer.value = '';
+  currentAttachments = [];
+  renderAttachmentPreview();
+  saveState();
+  renderAll();
+  // create assistant placeholder
+  const assistantMsg = { id: uid('m'), role:'assistant', content:'', createdAt: nowISO(), streaming:true };
+  conv.messages.push(assistantMsg);
+  renderAll();
+  // call model (mock or real)
+  const settings = {...state.settings};
+  sendToModel({conv, userMsg, assistantMsg, settings})
+    .then(()=> { assistantMsg.streaming = false; saveState(); renderAll(); })
+    .catch(err=> {
+      assistantMsg.streaming = false;
+      assistantMsg.content = 'Error: ' + (err.message || 'Failed to get response');
+      saveState(); renderAll();
+    });
+}
+
+/* =========================
+   Mock / Pluggable model layer
+   Replace sendToModel with real API integration.
+   ========================= */
+
+/**
+ * sendToModel: orchestrates streaming updates to assistantMsg.content
+ * Replace the internals with real fetch/SSE/ReadableStream logic.
+ */
+async function sendToModel({conv, userMsg, assistantMsg, settings}){
+  // Build prompt: system + conversation context (simple)
+  const system = settings.systemPrompt || DEFAULT_SYSTEM_PROMPT;
+  const context = conv.messages.slice(-8).map(m => `${m.role}: ${m.content}`).join('\n');
+  const prompt = `${system}\n\n${context}\n\nUser: ${userMsg.content}\nAssistant:`;
+
+  // Choose provider
+  if(settings.model.startsWith('mock')){
+    return mockSendToModel({prompt, assistantMsg, settings});
+  } else {
+    // placeholder for real provider
+    return mockSendToModel({prompt, assistantMsg, settings});
+  }
+}
+
+/**
+ * mockSendToModel simulates streaming token-by-token.
+ * To integrate a real streaming API:
+ * - Use fetch with ReadableStream and read chunks
+ * - On each chunk, call appendToAssistant(assistantMsg, chunk)
+ */
+function mockSendToModel({prompt, assistantMsg, settings}){
+  return new Promise((resolve)=>{
+    const reply = generateMockReply(prompt, settings.temperature);
+    let i = 0;
+    const interval = setInterval(()=>{
+      const chunk = reply.slice(i, i + Math.max(1, Math.floor(Math.random()*6)));
+      if(!chunk) {
+        clearInterval(interval);
+        assistantMsg.streaming = false;
+        assistantMsg.createdAt = nowISO();
+        saveState();
+        renderAll();
+        resolve();
+        return;
+      }
+      appendToAssistant(assistantMsg, chunk);
+      i += chunk.length;
+    }, 60 + Math.random()*120);
+  });
+}
+
+function appendToAssistant(assistantMsg, textChunk){
+  assistantMsg.content = (assistantMsg.content || '') + textChunk;
+  assistantMsg.createdAt = nowISO();
+  saveState();
+  renderMessages();
+}
+
+/* Simple mock reply generator */
+function generateMockReply(prompt, temp=0.7){
+  // Very simple deterministic-ish reply for demo
+  const base = [
+    "Sure — here's a concise answer.",
+    "I can help with that. First, consider the user flow and accessibility.",
+    "Next, wire the UI to a streaming LLM endpoint and handle partial tokens.",
+    "Finally, persist conversations and provide export/import."
+  ];
+  return base.join(' ') + ' ' + summarizePrompt(prompt).slice(0, 400);
+}
+function summarizePrompt(p){
+  return 'Summary: ' + p.replace(/\s+/g,' ').slice(0, 400);
+}
+
+/* =========================
+   Helpers & UI actions
+   ========================= */
+function escapeHtml(s){ if(!s) return ''; return s.replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]); }
+
+el.newConvBtn.addEventListener('click', ()=> createConversation('New conversation'));
+el.toggleTheme.addEventListener('click', ()=>{
+  state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+  saveState(); renderSettings();
+});
+el.modelSelect.addEventListener('change', (e)=> { state.settings.model = e.target.value; saveState(); });
+el.tempRange.addEventListener('input', (e)=> { state.settings.temperature = parseFloat(e.target.value); el.tempVal.textContent = e.target.value; saveState(); });
+el.systemPrompt.addEventListener('change', (e)=> { state.settings.systemPrompt = e.target.value; saveState(); });
+
+el.exportConv.addEventListener('click', ()=>{
+  const conv = getActiveConv();
+  if(!conv) return alert('No conversation selected');
+  const blob = new Blob([JSON.stringify(conv, null, 2)], {type:'application/json'});
+  downloadBlob(blob, `${conv.title.replace(/\s+/g,'_')}.json`);
+});
+el.exportAll.addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+  downloadBlob(blob, `uai_conversations_backup.json`);
+});
+el.importAll.addEventListener('click', async ()=>{
+  const file = await pickFile();
+  if(!file) return;
+  const text = await file.text();
+  try{
+    const imported = JSON.parse(text);
+    if(imported.conversations) state = imported;
+    else state.conversations = imported;
+    saveState(); renderAll();
+    alert('Import successful');
+  }catch(e){ alert('Import failed: ' + e.message); }
+});
+el.clearConv.addEventListener('click', ()=>{
+  const conv = getActiveConv();
+  if(!conv) return;
+  if(!confirm('Clear all messages in this conversation?')) return;
+  conv.messages = [];
+  saveState(); renderAll();
+});
+el.renameConv.addEventListener('click', ()=>{
+  const conv = getActiveConv();
+  if(!conv) return;
+  const name = prompt('Rename conversation', conv.title);
+  if(name) { conv.title = name; saveState(); renderAll(); }
+});
+el.duplicateConv.addEventListener('click', ()=>{
+  const conv = getActiveConv();
+  if(!conv) return;
+  const copy = JSON.parse(JSON.stringify(conv));
+  copy.id = uid('conv'); copy.title = conv.title + ' (copy)'; copy.createdAt = nowISO();
+  state.conversations.unshift(copy); state.activeId = copy.id; saveState(); renderAll();
+});
+el.deleteConv.addEventListener('click', ()=>{
+  const conv = getActiveConv();
+  if(!conv) return;
+  if(!confirm('Delete this conversation?')) return;
+  state.conversations = state.conversations.filter(c=>c.id!==conv.id);
+  state.activeId = state.conversations[0]?.id || null;
+  saveState(); renderAll();
+});
+el.resetSettings.addEventListener('click', ()=>{
+  if(!confirm('Reset settings to defaults?')) return;
+  state.settings = {model:'mock-gemini',temperature:0.7,systemPrompt:DEFAULT_SYSTEM_PROMPT,theme:'light'};
+  saveState(); renderAll();
+});
+el.convSearch.addEventListener('input', (e)=> renderConversations(e.target.value));
+
+/* keyboard shortcuts */
+document.addEventListener('keydown', (e)=>{
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); el.composer.focus(); }
+});
+
+/* small helpers */
+function downloadBlob(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+  a.remove(); URL.revokeObjectURL(url);
+}
+function pickFile(){
+  return new Promise(resolve=>{
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.onchange = ()=> resolve(inp.files[0]);
+    inp.click();
+  });
+}
+
+/* =========================
+   Init
+   ========================= */
+loadState();
+if(!state.conversations || state.conversations.length===0) createConversation('Welcome');
+renderAll();
+
+/* Expose for debugging (optional) */
+window.UAI = { state, saveState, createConversation, setActiveConv, sendToModel };
+
+</script>
 </body>
 </html>
